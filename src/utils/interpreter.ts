@@ -134,6 +134,23 @@ export async function sendToLLM(promptContext: string, content: string, promptVa
 				temperature: 0.5,
 				stream: false
 			};
+		} else if (provider.name.toLowerCase().includes('gemini (generate content')) {
+			requestUrl = provider.baseUrl.replace('{model-id}', model.providerModelId);
+			const promptContextPart = JSON.parse(promptContext);
+			requestBody = {
+				systemInstruction: { parts: [{ text: systemContent }] },
+				contents: [
+					{
+						parts: promptContextPart.concat([{ text: `${JSON.stringify(promptContent)}` }])
+					}
+				]
+			};
+			headers = {
+				...headers,
+				'HTTP-Referer': 'https://obsidian.md/',
+				'X-Title': 'Obsidian Web Clipper',
+				'X-goog-api-key': `${provider.apiKey}`
+			};
 		} else {
 			// Default request format
 			requestUrl = provider.baseUrl;
@@ -215,6 +232,18 @@ export async function sendToLLM(promptContext: string, content: string, promptVa
 					llmResponseContent = JSON.stringify(parsed);
 				} catch {
 					llmResponseContent = messageContent;
+				}
+			} else {
+				llmResponseContent = JSON.stringify(data);
+			}
+		} else if (provider.name.toLowerCase().includes('gemini (generate content')) {
+			const textContent = data.candidates[0]?.content?.parts[0]?.text;
+			if (textContent) {
+				try {
+					const parsed = JSON.parse(textContent);
+					llmResponseContent = JSON.stringify(parsed);
+				} catch {
+					llmResponseContent = textContent;
 				}
 			} else {
 				llmResponseContent = JSON.stringify(data);
