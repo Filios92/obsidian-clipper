@@ -5,6 +5,7 @@ import { initializeIcons } from '../icons/icons';
 import { showModal, hideModal } from '../utils/modal-utils';
 import { getMessage, translatePage } from '../utils/i18n';
 import { debugLog } from '../utils/debug';
+import browser from '../utils/browser-polyfill';
 
 export interface PresetProvider {
 	id: string;
@@ -25,7 +26,8 @@ interface ProviderPresets {
 	[key: string]: PresetProvider | string;
 }
 
-const PROVIDERS_URL = 'https://raw.githubusercontent.com/obsidianmd/obsidian-clipper/refs/heads/main/providers.json';
+const LOCAL_PROVIDERS_URL = browser.runtime.getURL('providers.json');
+const REMOTE_PROVIDERS_URL = 'https://raw.githubusercontent.com/obsidianmd/obsidian-clipper/refs/heads/main/providers.json';
 const PRESET_CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
 const PRESET_RETRY_DELAY = 60 * 1000; // 1 minute
 const LOCAL_STORAGE_KEY = 'provider_presets';
@@ -38,9 +40,13 @@ let isFetching = false;
 let cachedPresetProviders: Record<string, PresetProvider> | null = null;
 
 async function fetchPresetProviders(): Promise<Record<string, PresetProvider>> {
-	debugLog('Providers', 'Fetching preset providers from URL:', PROVIDERS_URL);
+	debugLog('Providers', 'Fetching preset providers. Local URL:', LOCAL_PROVIDERS_URL);
 	try {
-		const response = await fetch(PROVIDERS_URL);
+		let response = await fetch(LOCAL_PROVIDERS_URL);
+		if (!response.ok) {
+			debugLog('Providers', 'Local provider presets unavailable, falling back to remote URL:', REMOTE_PROVIDERS_URL);
+			response = await fetch(REMOTE_PROVIDERS_URL);
+		}
 		if (!response.ok) {
 			throw new Error(`HTTP error! status: ${response.status}`);
 		}
@@ -90,7 +96,10 @@ async function shouldUpdatePresets(): Promise<boolean> {
 	try {
 		const localData = await getLocalStorage(LOCAL_STORAGE_KEY) as ProviderPresets | null;
 		
-		const response = await fetch(PROVIDERS_URL);
+		let response = await fetch(LOCAL_PROVIDERS_URL);
+		if (!response.ok) {
+			response = await fetch(REMOTE_PROVIDERS_URL);
+		}
 		if (!response.ok) return false;
 		
 		const remoteData = await response.json() as ProviderPresets;
